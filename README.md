@@ -1,3 +1,3 @@
 # L'équipe
 
-Thibaud
+Thibaud Stettler
