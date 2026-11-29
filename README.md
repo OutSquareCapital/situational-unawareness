@@ -1,3 +1,4 @@
 # L'équipe
 
-Thibaud
+Thibaud Stettler
+Daniel Petrik
