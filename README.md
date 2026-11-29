@@ -1,5 +1,5 @@
 # L'équipe
 
-Thibaud
+Thibaud Stettler
 
 Adam Cieniewicz
