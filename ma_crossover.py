@@ -4,10 +4,11 @@ __generated_with = "0.25.2"
 app = marimo.App(width="full")
 
 with app.setup(hide_code=True):
-    import marimo as mo
-    import polars as pl
-    import plotly.express as px
     from pathlib import Path
+
+    import marimo as mo
+    import plotly.express as px
+    import polars as pl
 
     # Clean data produced by portfolio.py (long format: date, ticker, ohlcv)
     CLEAN_DATA = Path("data").joinpath("clean").with_suffix(".parquet")
@@ -20,8 +21,10 @@ def _():
     # Moving average crossover
 
     - **Long** when the fast SMA of the close is above the slow SMA, **flat** (cash) otherwise.
-    - The signal is computed on the close of day $d$ and traded on day $d+1$ (shifted by 1 to avoid look-ahead).
-    - Strategy log return: $r^{strat}_d = position_{d} \times r_d$, minus a cost each time the position flips.
+    - The signal is computed on the close of day $d-1$ and traded at the **open** of day $d$: $position_d = signal_{d-1}$.
+    - Each close-to-close log return splits into overnight $r^{on}_d = \ln(open_d / close_{d-1})$ and intraday $r^{id}_d = \ln(close_d / open_d)$.
+      The overnight leg belongs to yesterday's position, the intraday leg to today's:
+      $r^{strat}_d = position_{d-1} \times r^{on}_d + position_d \times r^{id}_d$, minus a cost each time the position flips.
     - Benchmark: buy and hold the same ticker.
     """)
     return
@@ -30,8 +33,12 @@ def _():
 @app.cell(hide_code=True)
 def _():
     lf = pl.scan_parquet(CLEAN_DATA)
-    tickers = lf.select(pl.col("ticker").unique()).collect()["ticker"].cast(pl.String).sort().to_list()
-    ticker = mo.ui.dropdown(tickers, value="SPY" if "SPY" in tickers else tickers[0], label="Ticker")
+    tickers = (
+        lf.select(pl.col("ticker").unique()).collect()["ticker"].cast(pl.String).sort().to_list()
+    )
+    ticker = mo.ui.dropdown(
+        tickers, value="SPY" if "SPY" in tickers else tickers[0], label="Ticker"
+    )
     fast = mo.ui.slider(5, 100, value=50, step=5, label="Fast SMA")
     slow = mo.ui.slider(50, 300, value=200, step=10, label="Slow SMA")
     cost_bps = mo.ui.number(0, 50, value=5, label="Cost per trade (bps)")
@@ -45,6 +52,7 @@ def _():
         lf: pl.LazyFrame, fast: int = 50, slow: int = 200, cost_bps: float = 0.0
     ) -> pl.LazyFrame:
         close = pl.col("close")
+        open_ = pl.col("open")
         position = pl.col("position")
 
         def _drawdown(log_equity: pl.Expr) -> pl.Expr:
@@ -56,17 +64,24 @@ def _():
                 close.rolling_mean(fast, min_samples=fast).over("ticker").alias("fast_ma"),
                 close.rolling_mean(slow, min_samples=slow).over("ticker").alias("slow_ma"),
                 close.log().diff().over("ticker").alias("log_return"),
+                open_.log().sub(close.log().shift(1)).over("ticker").alias("overnight_return"),
+                close.log().sub(open_.log()).alias("intraday_return"),
             )
             .with_columns(
                 pl.col("fast_ma").gt(pl.col("slow_ma")).cast(pl.Float64).alias("signal")
             )
+            # Signal at close d-1 -> position entered/exited at open d
             .with_columns(pl.col("signal").shift(1).over("ticker").alias("position"))
             .drop_nulls(["position", "log_return"])
             .with_columns(
-                position.diff().abs().fill_null(position).over("ticker").alias("trade")
+                # Start flat: the first row has no prior position to carry overnight
+                position.shift(1).fill_null(0.0).over("ticker").alias("prev_position"),
+                position.diff().abs().fill_null(position).over("ticker").alias("trade"),
             )
             .with_columns(
-                position.mul("log_return")
+                pl.col("prev_position")
+                .mul("overnight_return")
+                .add(position.mul("intraday_return"))
                 .sub(pl.col("trade").mul(cost_bps / 10_000))
                 .alias("strat_return")
             )
@@ -125,7 +140,10 @@ def _(cost_bps, fast, lf, ma_crossover, slow, summary):
 def _(results, ticker):
     one = results.filter(pl.col("ticker") == ticker.value)
     trades = one.filter(pl.col("trade") > 0).with_columns(
-        pl.when(pl.col("position") == 1).then(pl.lit("buy")).otherwise(pl.lit("sell")).alias("side")
+        pl.when(pl.col("position") == 1)
+        .then(pl.lit("buy"))
+        .otherwise(pl.lit("sell"))
+        .alias("side")
     )
     fig = px.line(
         one, x="date", y=["close", "fast_ma", "slow_ma"], log_y=True,
@@ -134,7 +152,7 @@ def _(results, ticker):
     for side, color, symbol in (("buy", "lime", "triangle-up"), ("sell", "red", "triangle-down")):
         pts = trades.filter(pl.col("side") == side)
         fig.add_scatter(
-            x=pts["date"], y=pts["close"], mode="markers", name=side,
+            x=pts["date"], y=pts["open"], mode="markers", name=f"{side} (at open)",
             marker={"color": color, "symbol": symbol, "size": 9},
         )
     fig
