@@ -4,4 +4,12 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "marimo>=0.26.1",
+    "plotly-stubs>=0.1.4",
+    "plotly[express]>=7.2.0",
+    "polars>=2.2.0",
+    "pyarrow>=26.0.1",
+    "pyochain>=0.28.0",
+    "yfinance>=1.8.0",
+]
