@@ -46,6 +46,10 @@ def _():
     ) -> pl.LazyFrame:
         close = pl.col("close")
         position = pl.col("position")
+
+        def _drawdown(log_equity: pl.Expr) -> pl.Expr:
+            return log_equity.sub(log_equity.cum_max().clip(lower_bound=0)).exp().sub(1)
+
         return (
             lf.sort("ticker", "date")
             .with_columns(
@@ -75,9 +79,6 @@ def _():
                 _drawdown(pl.col("bench_equity")).over("ticker").alias("bench_drawdown"),
             )
         )
-
-    def _drawdown(log_equity: pl.Expr) -> pl.Expr:
-        return log_equity.sub(log_equity.cum_max().clip(lower_bound=0)).exp().sub(1)
 
     return (ma_crossover,)
 
