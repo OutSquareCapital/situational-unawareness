@@ -3,13 +3,10 @@ def _():
     mo.md(r"""
     # Moving average crossover
 
-    **Rule:** long while the fast simple moving average (SMA) of the close is above the
-    slow SMA, cash otherwise. It runs on the tickers ticked above, and the benchmark is
-    buy-and-hold (`equity` and `dd` above).
-
-    **Timing:** same convention as above: yesterday's signal times today's log return.
-    The strategy is in cash until the slow SMA has enough data. Each position change
-    costs `cost` (in bps).
+    Long while the fast SMA of the close is above the slow SMA, in cash otherwise
+    (including until the slow SMA has enough data). As above, yesterday's signal earns
+    today's log return. Each position change costs the trading cost. The benchmark is
+    buy-and-hold: `equity` and `dd` above.
     """)
     return
 
@@ -17,25 +14,19 @@ def _():
 @app.cell(hide_code=True)
 def _(Cols, df: pl.DataFrame):
     _tickers = df[Cols.Ticker].unique().sort().to_list()
-
-    ma_ticker = mo.ui.dropdown(
-        _tickers, value="SPY" if "SPY" in _tickers else _tickers[0], label="Ticker"
-    )
+    ma_ticker = mo.ui.dropdown(_tickers, value=_tickers[0], label="Ticker")
     ma_fast = mo.ui.slider(5, 100, value=50, step=5, label="Fast SMA (days)")
     ma_slow = mo.ui.slider(50, 300, value=200, step=10, label="Slow SMA (days)")
     ma_cost_bps = mo.ui.number(0, 50, value=5, label="Cost per trade (bps)")
-
     mo.hstack([ma_ticker, ma_fast, ma_slow, ma_cost_bps], justify="start")
     return ma_cost_bps, ma_fast, ma_slow, ma_ticker
 
 
 @app.cell
 def _(Cols, log_equity_dd):
-    def ma_crossover(
-        df: pl.DataFrame, fast: int = 50, slow: int = 200, cost_bps: float = 0.0
-    ) -> pl.DataFrame:
-        """Adds the SMAs, the position (1 = long, 0 = cash), trades, and the
-        strategy's log return, log equity and drawdown."""
+    def ma_crossover(df: pl.DataFrame, fast: int, slow: int, cost_bps: float) -> pl.DataFrame:
+        """Adds the SMAs, position (1 long, 0 cash), trades, and the strategy's
+        log return, log equity and drawdown."""
         close = Cols.Close.col()
         position = pl.col("position")
         return (
@@ -76,7 +67,6 @@ def _(Cols, log_equity_dd):
             return (
                 r.sum().exp().sub(1).alias(f"{prefix}_total_return"),
                 r.mean().mul(16**2).exp().sub(1).alias(f"{prefix}_cagr"),
-                r.std().mul(16).alias(f"{prefix}_vol"),
                 r.mean().truediv(r.std()).mul(16).alias(f"{prefix}_sharpe"),
                 pl.col(dd).min().alias(f"{prefix}_max_dd"),
             )
@@ -84,8 +74,6 @@ def _(Cols, log_equity_dd):
         return (
             results.group_by(Cols.Ticker)
             .agg(
-                Cols.Date.col().min().alias("start"),
-                Cols.Date.col().max().alias("end"),
                 *stats("strat", "strat_return", "strat_dd"),
                 *stats("bench", Cols.LogReturn, "dd"),
                 pl.col("position").mean().alias("time_in_market"),
@@ -147,31 +135,23 @@ def _(Cols, ma_results: pl.DataFrame, ma_ticker):
 
 @app.cell(hide_code=True)
 def _(Cols, ma_selected: pl.DataFrame, ma_ticker):
-    px.line(
-        ma_selected.select(
-            Cols.Date,
-            pl.col("strat_equity").alias("Crossover"),
-            pl.col("equity").alias("Buy & hold"),
-        ),
-        x=Cols.Date,
-        y=["Crossover", "Buy & hold"],
-        template="plotly_dark",
-        title=f"{ma_ticker.value} log equity: crossover vs buy & hold",
-    )
-    return
+    def _vs_buy_and_hold(strat: str, bench: str, title: str):
+        return px.line(
+            ma_selected.select(
+                Cols.Date,
+                pl.col(strat).alias("Crossover"),
+                pl.col(bench).alias("Buy & hold"),
+            ),
+            x=Cols.Date,
+            y=["Crossover", "Buy & hold"],
+            template="plotly_dark",
+            title=f"{ma_ticker.value} {title}: crossover vs buy & hold",
+        )
 
-
-@app.cell(hide_code=True)
-def _(Cols, ma_selected: pl.DataFrame, ma_ticker):
-    px.line(
-        ma_selected.select(
-            Cols.Date,
-            pl.col("strat_dd").alias("Crossover"),
-            pl.col("dd").alias("Buy & hold"),
-        ),
-        x=Cols.Date,
-        y=["Crossover", "Buy & hold"],
-        template="plotly_dark",
-        title=f"{ma_ticker.value} drawdowns: crossover vs buy & hold",
+    mo.vstack(
+        [
+            _vs_buy_and_hold("strat_equity", "equity", "log equity"),
+            _vs_buy_and_hold("strat_dd", "dd", "drawdowns"),
+        ]
     )
     return
