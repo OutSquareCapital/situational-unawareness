@@ -253,7 +253,7 @@ def _(df: pl.DataFrame):
         df,
         x="date",
         y="roc",
-        color="ticker_name",
+        color="ticker",
         template="plotly_dark",
         title="Rolling returns",
     )
