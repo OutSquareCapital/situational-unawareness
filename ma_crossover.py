@@ -242,12 +242,12 @@ def _(Cols, df: pl.DataFrame):
 
 
 @app.cell(hide_code=True)
-def _(df: pl.DataFrame):
+def _(Cols, df: pl.DataFrame):
     px.line(
         df,
-        x="date",
+        x=Cols.Date,
         y="roc",
-        color="ticker",
+        color=Cols.Ticker,
         template="plotly_dark",
         title="Rolling returns",
     )
@@ -368,12 +368,12 @@ def _(df: pl.DataFrame, ma_cost_bps, ma_crossover, ma_fast, ma_slow, ma_summary)
 
 @app.cell(hide_code=True)
 def _(Cols, ma_results: pl.DataFrame, ma_ticker):
-    ma_selected = ma_results.filter(Cols.Ticker.col() == ma_ticker.value)
+    ma_selected = ma_results.filter(Cols.Ticker.col().eq(ma_ticker.value))
 
     def _add_trades(fig, name: str, held: int, color: str, symbol: str) -> None:
         """Mark the closes where the signal flips: the trade happens at that close."""
         trades = ma_selected.filter(
-            pl.col("trade").shift(-1) > 0, pl.col("position").shift(-1) == held
+            pl.col("trade").shift(-1).gt(0), pl.col("position").shift(-1).eq(held)
         )
         fig.add_scatter(
             x=trades[Cols.Date],
