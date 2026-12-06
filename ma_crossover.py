@@ -24,6 +24,8 @@ def _():
     DATA = Path("data")
     RAW = DATA.joinpath("raw")
     CLEAN = DATA.joinpath("clean")
+    RAW.mkdir(parents=True, exist_ok=True)
+    CLEAN.mkdir(parents=True, exist_ok=True)
 
     class Cols(StrEnum):
         Date = auto()
