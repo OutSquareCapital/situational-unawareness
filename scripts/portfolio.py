@@ -12,7 +12,7 @@ with app.setup:
     import polars as pl
     import yfinance as yf
     from pyochain import Iter, Seq
-    from pyochain.abc import PyoIterator, PyoSequence
+    from pyochain.abc import PyoIterator
 
     from situational_unawareness import CLEAN, PARQUET, Cols, Ticker
 
@@ -270,30 +270,6 @@ def _(Cols, Ticker, get_all_names, get_portfolios, refresh):
         get_portfolios().is_empty(),
         mo.md("Add at least one portfolio."),
     )
-    WINDOWS = Seq(4, 8, 16, 32, 64, 128, 256)
-
-    def strats(
-        windows: PyoSequence[int] = WINDOWS,
-    ) -> PyoSequence[pl.Expr]:
-        return Seq(
-            windows.iter()
-            .map(lambda w: Cols.LogReturn.col().rolling_sum(w).pipe(long_short))
-            .reduce(pl.Expr.add)
-            .truediv(windows.len())
-            .shift(1)
-            .mul(2)
-            .mul(Cols.LogReturn)
-            .over(Cols.Ticker)
-            .cast(pl.Float32)
-            .alias(Cols.LogReturn),
-            Cols.Ticker.col().add("_strat"),
-        )
-
-    def long_short(c: pl.Expr) -> pl.Expr:
-        return c.gt(0).cast(pl.Int8).mul(2).sub(1)
-
-    def long_only(c: pl.Expr) -> pl.Expr:
-        return c.gt(0).cast(pl.UInt8)
 
     def portfolios() -> pl.LazyFrame:
         return (
