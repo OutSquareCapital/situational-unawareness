@@ -29,9 +29,17 @@ def get_returns(expr: pl.Expr) -> Expr:
     )
 
 
+def long_short(expr: pl.Expr) -> pl.Expr:
+    return expr.gt(0).cast(pl.Int8).mul(2).sub(1)
+
+
+def long_only(expr: pl.Expr) -> pl.Expr:
+    return expr.gt(0).cast(pl.UInt8)
+
+
 def roc_long_short(window: int) -> pl.Expr:
-    return Cols.LogReturn.col().rolling_sum(window).gt(0).cast(pl.Int8).mul(2).sub(1)
+    return Cols.LogReturn.col().rolling_sum(window).pipe(long_short)
 
 
 def roc_long_only(window: int) -> pl.Expr:
-    return Cols.LogReturn.col().rolling_sum(window).gt(0).cast(pl.UInt8)
+    return Cols.LogReturn.col().rolling_sum(window).pipe(long_only)
