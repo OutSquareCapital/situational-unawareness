@@ -9,3 +9,5 @@ Samriddh Kakkattil
 Art Berisha
 
 Sanzhar Galymuly
+
+Daniel Petrik
