@@ -51,9 +51,9 @@ def roc_long_only(window: int) -> pl.Expr:
     return Cols.LogReturn.col().rolling_sum(window).gt(0).cast(pl.UInt8)
 
 
+r = Cols.LogReturn.col()  # daily log return
+x = Cols.Close.col().log()  # log price
 
-r = Cols.LogReturn.col()        # daily log return
-x = Cols.Close.col().log()      # log price
 
 # 1. DAMPED OSCILLATOR ------------------------------------------------------
 def damped_oscillator_v2(w: int) -> pl.Expr:
@@ -67,6 +67,10 @@ def damped_oscillator_v2(w: int) -> pl.Expr:
     vol = r.rolling_std(w // 4)
     calm = vol < vol.rolling_mean(w)
     trend = (x > eq).cast(pl.Float64)
-    return (pl.when(calm & (z < -1.5)).then(1.0)
-              .when(calm & (z > 1.5)).then(0.0)
-              .otherwise(trend))
+    return (
+        pl.when(calm & (z < -1.5))
+        .then(1.0)
+        .when(calm & (z > 1.5))
+        .then(0.0)
+        .otherwise(trend)
+    )
