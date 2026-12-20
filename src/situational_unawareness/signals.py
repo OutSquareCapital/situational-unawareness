@@ -48,21 +48,25 @@ def roc_long_short(window: int) -> pl.Expr:
 
 
 def roc_long_only(window: int) -> pl.Expr:
-    return Cols.LogReturn.col().rolling_sum(window).pipe(long_only)
+    return Cols.LogReturn.col().rolling_sum(window).gt(0).cast(pl.UInt8)
 
 
-def crossover_long_short(params: CrossOverParams) -> pl.Expr:
-    return (
-        Cols.Close.col()
-        .rolling_mean(params.fast)
-        .sub(Cols.Close.col().rolling_mean(params.slow))
-        .pipe(long_short)
-    )
 
+r = Cols.LogReturn.col()        # daily log return
+x = Cols.Close.col().log()      # log price
 
-def night_only() -> pl.Expr:
-    """Buy at the close, sell at the next open.
-
-    Based on Cliff, Cooper & Gulen (2008), who found most US equity returns come overnight.
-    """
-    return Cols.Open.col().log().sub(Cols.Close.col().shift(1).log())
+# 1. DAMPED OSCILLATOR ------------------------------------------------------
+def damped_oscillator_v2(w: int) -> pl.Expr:
+    """Spring on the PRICE.  Equilibrium = moving average, displacement z in
+    std units.  Default: follow the trend (price above equilibrium -> long).
+    When the market is calm (low damping noise) AND the spring is stretched
+    far (|z| > 1.5), expect the snap-back: buy deep dips, take profit on
+    over-extensions."""
+    eq = x.rolling_mean(w)
+    z = (x - eq) / x.rolling_std(w)
+    vol = r.rolling_std(w // 4)
+    calm = vol < vol.rolling_mean(w)
+    trend = (x > eq).cast(pl.Float64)
+    return (pl.when(calm & (z < -1.5)).then(1.0)
+              .when(calm & (z > 1.5)).then(0.0)
+              .otherwise(trend))
