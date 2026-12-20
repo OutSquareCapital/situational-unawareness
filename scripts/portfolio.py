@@ -1,7 +1,6 @@
 import marimo
-from pyochain import option
 
-__generated_with = "0.25.2"
+__generated_with = "0.26.1"
 app = marimo.App(width="full")
 
 with app.setup:
@@ -14,7 +13,7 @@ with app.setup:
     from pyochain import Iter, Seq
     from pyochain.abc import PyoIterator
 
-    from situational_unawareness import CLEAN, PARQUET, Cols, Ticker
+    from situational_unawareness import CLEAN, PARQUET, Cols, Ticker, signals, stats
 
     # TODO: correctly handle volume updates. Would add a lot of complexity
     def update(ticker: Ticker) -> None:
@@ -61,11 +60,11 @@ def _():
     def get_all_names(folder: Path = CLEAN) -> PyoIterator[str]:
         return Iter(folder.glob(f"*{PARQUET}")).map(lambda p: p.stem)
 
-    return Cols, TEMPLATE, Ticker, get_all_names
+    return TEMPLATE, get_all_names
 
 
 @app.cell
-def _(Cols):
+def _():
     tickers = mo.ui.text(label="Add tickers", full_width=True)
 
     button = mo.ui.run_button(label="Download", kind="success")
@@ -94,7 +93,7 @@ def _(Cols):
 
 
 @app.cell
-def _(Cols, get_all_names, get_slots):
+def _(get_all_names, get_slots):
     slots = mo.ui.array(
         Iter(get_slots().iter_rows())
         .map_star(
@@ -122,7 +121,7 @@ def _(Cols, get_all_names, get_slots):
 
 
 @app.cell
-def _(Cols, set_portfolios, set_slots, slots):
+def _(set_portfolios, set_slots, slots):
     current = pl.DataFrame(
         slots.value, schema={Cols.Ticker: pl.String, "weight": pl.Float64}
     )
@@ -194,7 +193,6 @@ def _(portfolio_names, set_portfolios):
 
 @app.cell(hide_code=True)
 def _(
-    Cols,
     add_button,
     button,
     name,
@@ -252,7 +250,7 @@ def _(
 
 
 @app.cell(hide_code=True)
-def _(Ticker, button, tickers):
+def _(button, tickers):
     if button.value:
         (
             Iter(tickers.value.upper().split())
@@ -263,7 +261,7 @@ def _(Ticker, button, tickers):
 
 
 @app.cell
-def _(Cols, Ticker, get_all_names, get_portfolios, refresh):
+def _(get_all_names, get_portfolios, refresh):
     if refresh.value:
         get_all_names().map(Ticker.from_name).for_each(Ticker.update)
     mo.stop(
@@ -271,17 +269,25 @@ def _(Cols, Ticker, get_all_names, get_portfolios, refresh):
         mo.md("Add at least one portfolio."),
     )
 
-    def portfolios() -> pl.LazyFrame:
+    def all_data():
         return (
             get_portfolios()
             .select(Cols.Ticker.col().unique())
             .pipe(lambda df: Iter(df.to_series()))
             .map(Ticker.from_name)
             .map(Ticker.scan)
-            .collect(pl.concat)
-            .with_columns(
-                Cols.Close.col().log().diff().over(Cols.Ticker).alias(Cols.LogReturn)
+            .map(
+                lambda lf: lf.with_columns(
+                    Cols.Close.col().log().diff().alias(Cols.LogReturn),
+                    stats.vol_target_returns().alias(Cols.LogReturnAdjusted),
+                )
             )
+            .collect(pl.concat)
+        )
+
+    def portfolios() -> pl.LazyFrame:
+        return (
+            all_data()
             .select(*Cols)
             .drop_nulls()
             .join(get_portfolios().lazy(), on=Cols.Ticker)
@@ -293,14 +299,10 @@ def _(Cols, Ticker, get_all_names, get_portfolios, refresh):
                 .truediv(pl.col("weight").sum())
                 .log()
                 .cast(pl.Float32)
-                .alias(Cols.LogReturn)
+                .alias(Cols.LogReturn),
             )
             .sort(Cols.Date)
-            .select(
-                Cols.Date,
-                pl.col("portfolio").alias(Cols.Ticker),
-                Cols.LogReturn,
-            )
+            .rename({"portfolio": Cols.Ticker})
             .filter(Cols.Date.col().ge(Cols.Date.col().min().over(Cols.Ticker).max()))
             .with_columns(
                 Cols.LogReturn.col().cum_sum().over(Cols.Ticker).alias("equity"),
@@ -336,11 +338,11 @@ def _(Cols, Ticker, get_all_names, get_portfolios, refresh):
         .sort("rar", descending=True)
         .collect()
     )
-    return df, grouped
+    return all_data, df, grouped
 
 
 @app.cell
-def _(Cols, TEMPLATE, grouped):
+def _(TEMPLATE, grouped):
     px.bar(
         grouped,
         y="rar",
@@ -352,7 +354,7 @@ def _(Cols, TEMPLATE, grouped):
 
 
 @app.cell
-def _(Cols, TEMPLATE, df: pl.DataFrame):
+def _(TEMPLATE, df: pl.DataFrame):
     px.line(
         df,
         x=Cols.Date,
@@ -364,7 +366,7 @@ def _(Cols, TEMPLATE, df: pl.DataFrame):
 
 
 @app.cell
-def _(Cols, TEMPLATE, df: pl.DataFrame):
+def _(TEMPLATE, df: pl.DataFrame):
     px.line(
         df,
         x=Cols.Date,
@@ -384,7 +386,7 @@ def _():
 
 
 @app.cell(hide_code=True)
-def _(Cols, TEMPLATE, df: pl.DataFrame):
+def _(TEMPLATE, df: pl.DataFrame):
     px.line(
         df,
         x=Cols.Date,
@@ -396,7 +398,7 @@ def _(Cols, TEMPLATE, df: pl.DataFrame):
 
 
 @app.cell
-def _(Cols, TEMPLATE, df: pl.DataFrame):
+def _(TEMPLATE, df: pl.DataFrame):
     px.line(
         df,
         x=Cols.Date,
@@ -404,6 +406,59 @@ def _(Cols, TEMPLATE, df: pl.DataFrame):
         color=Cols.Ticker,
         template=TEMPLATE,
         title="Drawdowns",
+    )
+
+
+@app.cell
+def _(all_data):
+    def rolling_z_score(
+        expr: pl.Expr, window_size: int, min_samples: int | None = None
+    ) -> pl.Expr:
+        mean_expr = expr.rolling_mean(window_size, min_samples=min_samples)
+        std_expr = expr.rolling_std(window_size, min_samples=min_samples)
+        return expr.sub(mean_expr).truediv(std_expr)
+
+    res = (
+        all_data()
+        .with_columns(
+            Cols.Close.col()
+            .log()
+            .pipe(rolling_z_score, 25)
+            .mul(-1)
+            .lt(-1)
+            .mul(signals.roc_long_short(64).clip(-1, 0))
+            .over(Cols.Ticker)
+            .alias("signal")
+        )
+        .with_columns(
+            pl.col("signal")
+            .shift(1)
+            .mul(Cols.LogReturn)
+            .over(Cols.Ticker)
+            .alias("signal_returns")
+        )
+        .with_columns(
+            pl.col("signal_returns")
+            .rolling_mean(250)
+            .truediv(pl.col("signal_returns").rolling_std(250))
+            .over(Cols.Ticker)
+            .alias("rar"),
+            pl.col("signal_returns").cum_sum().over(Cols.Ticker).alias("equity"),
+        )
+        .drop_nulls()
+        .collect()
+    )
+    res
+    return (res,)
+
+
+@app.cell
+def _(TEMPLATE, res):
+    px.line(
+        res,
+        x=Cols.Date,
+        y=["signal", "equity", "rar"],
+        template=TEMPLATE,
     )
 
 

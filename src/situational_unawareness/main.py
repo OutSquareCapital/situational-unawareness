@@ -1,10 +1,13 @@
 from dataclasses import dataclass
-from enum import StrEnum, auto
 from pathlib import Path
 from typing import Self
 
 import polars as pl
 import yfinance as yf
+from pyochain import Iter
+
+from . import stats
+from .cols import Cols
 
 PARQUET = ".parquet"
 DATA = Path("data")
@@ -13,19 +16,6 @@ CLEAN = DATA.joinpath("clean")
 
 RAW.mkdir(parents=True, exist_ok=True)
 CLEAN.mkdir(parents=True, exist_ok=True)
-
-
-class PolarsEnum(StrEnum):
-    def col(self) -> pl.Expr:
-        return pl.col(self.value)
-
-
-class Cols(PolarsEnum):
-    Date = auto()
-    Open = auto()
-    Close = auto()
-    Ticker = auto()
-    LogReturn = auto()
 
 
 @dataclass(slots=True)
@@ -75,3 +65,19 @@ class Ticker:
                 }
             )
         )
+
+
+def all_data(*tickers: str) -> pl.LazyFrame:
+    """Returns a lazy frame with all tickers' data concatenated together."""
+    return (
+        Iter(tickers)
+        .map(Ticker.from_name)
+        .map(Ticker.scan)
+        .map(
+            lambda lf: lf.with_columns(
+                stats.get_returns(Cols.Close.col()),
+                stats.vol_target_returns().alias(Cols.LogReturnAdjusted),
+            )
+        )
+        .collect(pl.concat)  # pyright: ignore[reportArgumentType]
+    )
