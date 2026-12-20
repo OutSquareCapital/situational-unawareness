@@ -22,6 +22,7 @@ class PolarsEnum(StrEnum):
 
 class Cols(PolarsEnum):
     Date = auto()
+    Open = auto()
     Close = auto()
     Ticker = auto()
     LogReturn = auto()
