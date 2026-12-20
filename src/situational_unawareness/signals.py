@@ -58,3 +58,11 @@ def crossover_long_short(params: CrossOverParams) -> pl.Expr:
         .sub(Cols.Close.col().rolling_mean(params.slow))
         .pipe(long_short)
     )
+
+
+def night_only() -> pl.Expr:
+    """Buy at the close, sell at the next open.
+
+    Based on Cliff, Cooper & Gulen (2008), who found most US equity returns come overnight.
+    """
+    return Cols.Open.col().log().sub(Cols.Close.col().shift(1).log())
