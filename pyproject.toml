@@ -11,7 +11,7 @@ dependencies = [
   "plotly-stubs>=0.1.4",
   "polars>=2.2.0",
   "pyarrow>=26.0.1",
-  "pyochain>=0.28.0",
+  "pyochain[prelude]>=0.31.0",
   "ruff>=0.17.6",
   "yfinance>=1.8.0",
 ]
