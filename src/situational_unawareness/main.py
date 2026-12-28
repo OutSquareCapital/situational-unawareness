@@ -3,8 +3,7 @@ from pathlib import Path
 from typing import Self
 
 import polars as pl
-import yfinance as yf
-from pyochain import Iter
+import yfinance as yf  # pyright: ignore[reportMissingTypeStubs]
 
 from . import stats
 from .cols import Cols
@@ -20,12 +19,22 @@ CLEAN.mkdir(parents=True, exist_ok=True)
 
 @dataclass(slots=True)
 class Ticker:
+    """Represents a ticker and its associated data paths."""
+
     name: str
     raw: Path
     clean: Path
 
     @classmethod
     def from_name(cls, name: str) -> Self:
+        """Creates a Ticker instance from a ticker name.
+
+        Args:
+            name (str): The ticker name.
+
+        Returns:
+                Self: A Ticker instance with the raw and clean paths set.
+        """
         raw = RAW.joinpath(name).with_suffix(PARQUET)
         clean = CLEAN.joinpath(name).with_suffix(PARQUET)
         return cls(name, raw, clean)
@@ -34,16 +43,17 @@ class Ticker:
         path = self.raw if raw else self.clean
         return pl.scan_parquet(path)
 
-    def download(self) -> Self:
-        data = yf.download(self.name, period="max")
-        if data is None:
-            msg = f"Failed to download data for {self.name}"
-            raise ValueError(msg)
-        pl.from_pandas(data, include_index=True).write_parquet(self.raw)
-        return self
+    def download(self) -> Result[Self, ValueError]:
+        match yf.download(self.name, period="max"):  # pyright: ignore[reportUnknownMemberType]
+            case None:
+                msg = f"Failed to download data for {self.name}"
+                return Err(ValueError(msg))
+            case data:
+                pl.from_pandas(data, include_index=True).write_parquet(self.raw)
+                return Ok(self)
 
     def cleaned(self) -> pl.LazyFrame:
-        return self.normalize(pl.scan_parquet(self.raw))
+        return pl.scan_parquet(self.raw).pipe(self.normalize)
 
     def normalize(self, lf: pl.LazyFrame) -> pl.LazyFrame:
         prefix = "('"
@@ -71,7 +81,8 @@ class Ticker:
 def all_data(*tickers: str) -> pl.LazyFrame:
     """Returns a lazy frame with all tickers' data concatenated together."""
     return (
-        Iter(tickers)
+        iterator
+        .from_iter(tickers)
         .map(Ticker.from_name)
         .map(Ticker.scan)
         .map(
@@ -80,5 +91,5 @@ def all_data(*tickers: str) -> pl.LazyFrame:
                 stats.vol_target_returns().alias(Cols.LogReturnAdjusted),
             )
         )
-        .collect(pl.concat)  # pyright: ignore[reportArgumentType]
+        .collect(pl.concat)
     )

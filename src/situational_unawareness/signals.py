@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 import polars as pl
 
-from .main import Cols
+from .cols import Cols
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -58,7 +58,7 @@ r = Cols.LogReturn.col()  # daily log return
 x = Cols.Close.col().log()  # log price
 
 
-# 1. DAMPED OSCILLATOR ------------------------------------------------------
+# TODO: The docstring is unclear. Must be fixed
 def damped_oscillator_v2(w: int) -> pl.Expr:
     """Spring on the PRICE.
 
@@ -69,7 +69,7 @@ def damped_oscillator_v2(w: int) -> pl.Expr:
     When the market is calm (low damping noise) AND the spring is stretched
     far (|z| > 1.5), expect the snap-back: buy deep dips, take profit on
     over-extensions.
-    """
+    """  # ruff: ignore[missing-docstring-returns-section]
     eq = x.rolling_mean(w)
     z = (x - eq) / x.rolling_std(w)
     vol = r.rolling_std(w // 4)
