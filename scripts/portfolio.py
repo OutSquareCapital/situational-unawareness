@@ -1,17 +1,21 @@
+from typing import TYPE_CHECKING
+
 import marimo
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from pyochain.abc import PyoIterator
 
 __generated_with = "0.26.1"
 app = marimo.App(width="full")
 
 with app.setup:
-    from pathlib import Path
 
     import marimo as mo
     import plotly.express as px
     import polars as pl
     import yfinance as yf
-    from pyochain import Iter, Seq
-    from pyochain.abc import PyoIterator
 
     from situational_unawareness import CLEAN, PARQUET, Cols, Ticker, signals, stats
 
@@ -31,23 +35,24 @@ with app.setup:
             .pipe(ticker.normalize)
         )
         ratio = (
-            new.filter(on_anchor)
+            new
+            .filter(on_anchor)
             .select(Cols.Close.col().alias("ratio"))
             .join(old.filter(on_anchor).select(Cols.Close), how="cross")
             .select(pl.col("ratio").truediv(Cols.Close.col()))
         )
         (
-            pl.concat(
-                [
-                    old.filter(Cols.Date.col().lt(anchor))
-                    .join(ratio, how="cross")
-                    .with_columns(
-                        pl.selectors.float().exclude("ratio").mul(pl.col("ratio"))
-                    )
-                    .drop("ratio"),
-                    new,
-                ]
-            )
+            pl
+            .concat([
+                old
+                .filter(Cols.Date.col().lt(anchor))
+                .join(ratio, how="cross")
+                .with_columns(
+                    pl.selectors.float().exclude("ratio").mul(pl.col("ratio"))
+                )
+                .drop("ratio"),
+                new,
+            ])
             .collect()
             .write_parquet(ticker.clean)
         )
@@ -97,23 +102,21 @@ def _(get_all_names, get_slots):
     slots = mo.ui.array(
         Iter(get_slots().iter_rows())
         .map_star(
-            lambda t, w: mo.ui.dictionary(
-                {
-                    Cols.Ticker: mo.ui.dropdown(
-                        options=get_all_names().collect(list),
-                        value=t,
-                        searchable=True,
-                    ),
-                    "weight": mo.ui.slider(
-                        start=0,
-                        stop=100,
-                        step=1,
-                        value=w,
-                        show_value=True,
-                        include_input=True,
-                    ),
-                }
-            )
+            lambda t, w: mo.ui.dictionary({
+                Cols.Ticker: mo.ui.dropdown(
+                    options=get_all_names().collect(list),
+                    value=t,
+                    searchable=True,
+                ),
+                "weight": mo.ui.slider(
+                    start=0,
+                    stop=100,
+                    step=1,
+                    value=w,
+                    show_value=True,
+                    include_input=True,
+                ),
+            })
         )
         .collect(Seq)
     )
@@ -154,9 +157,10 @@ def _(set_portfolios, set_slots, slots):
         kind="success",
         disabled=total != 100,
         on_click=lambda _: set_portfolios(
-            lambda df: pl.concat(
-                [df, filled.select(pl.lit(name).alias("portfolio"), pl.all())]
-            )
+            lambda df: pl.concat([
+                df,
+                filled.select(pl.lit(name).alias("portfolio"), pl.all()),
+            ])
         ),
     )
     return add_button, name, new_slot, remove_slots, total
@@ -175,7 +179,8 @@ def _(get_portfolios):
 @app.cell
 def _(portfolio_names, set_portfolios):
     remove_portfolios = (
-        portfolio_names.iter()
+        portfolio_names
+        .iter()
         .map(
             lambda n: mo.ui.button(
                 label="✕",
@@ -204,7 +209,7 @@ def _(
     slots,
     tickers,
     total,
-):
+) -> None:
     mo.callout(
         mo.vstack(
             [
@@ -250,7 +255,7 @@ def _(
 
 
 @app.cell(hide_code=True)
-def _(button, tickers):
+def _(button, tickers) -> None:
     if button.value:
         (
             Iter(tickers.value.upper().split())
@@ -293,7 +298,8 @@ def _(get_all_names, get_portfolios, refresh):
             .join(get_portfolios().lazy(), on=Cols.Ticker)
             .group_by(Cols.Date, "portfolio")
             .agg(
-                pl.col("weight")
+                pl
+                .col("weight")
                 .mul(Cols.LogReturn.col().exp())
                 .sum()
                 .truediv(pl.col("weight").sum())
@@ -306,7 +312,8 @@ def _(get_all_names, get_portfolios, refresh):
             .filter(Cols.Date.col().ge(Cols.Date.col().min().over(Cols.Ticker).max()))
             .with_columns(
                 Cols.LogReturn.col().cum_sum().over(Cols.Ticker).alias("equity"),
-                Cols.LogReturn.col()
+                Cols.LogReturn
+                .col()
                 .exp()
                 .cum_prod()
                 .mul(100)
@@ -325,10 +332,12 @@ def _(get_all_names, get_portfolios, refresh):
     df: pl.DataFrame = portfolios().collect()
 
     grouped = (
-        df.lazy()
+        df
+        .lazy()
         .group_by(Cols.Ticker)
         .agg(
-            Cols.LogReturn.col()
+            Cols.LogReturn
+            .col()
             .mean()
             .truediv(Cols.LogReturn.col().std())
             .mul(16)
@@ -342,7 +351,7 @@ def _(get_all_names, get_portfolios, refresh):
 
 
 @app.cell
-def _(TEMPLATE, grouped):
+def _(TEMPLATE, grouped) -> None:
     px.bar(
         grouped,
         y="rar",
@@ -354,7 +363,7 @@ def _(TEMPLATE, grouped):
 
 
 @app.cell
-def _(TEMPLATE, df: pl.DataFrame):
+def _(TEMPLATE, df: pl.DataFrame) -> None:
     px.line(
         df,
         x=Cols.Date,
@@ -366,7 +375,7 @@ def _(TEMPLATE, df: pl.DataFrame):
 
 
 @app.cell
-def _(TEMPLATE, df: pl.DataFrame):
+def _(TEMPLATE, df: pl.DataFrame) -> None:
     px.line(
         df,
         x=Cols.Date,
@@ -379,14 +388,14 @@ def _(TEMPLATE, df: pl.DataFrame):
 
 
 @app.cell(hide_code=True)
-def _():
+def _() -> None:
     mo.md(r"""
 
     """)
 
 
 @app.cell(hide_code=True)
-def _(TEMPLATE, df: pl.DataFrame):
+def _(TEMPLATE, df: pl.DataFrame) -> None:
     px.line(
         df,
         x=Cols.Date,
@@ -398,7 +407,7 @@ def _(TEMPLATE, df: pl.DataFrame):
 
 
 @app.cell
-def _(TEMPLATE, df: pl.DataFrame):
+def _(TEMPLATE, df: pl.DataFrame) -> None:
     px.line(
         df,
         x=Cols.Date,
@@ -421,7 +430,8 @@ def _(all_data):
     res = (
         all_data()
         .with_columns(
-            Cols.Close.col()
+            Cols.Close
+            .col()
             .log()
             .pipe(rolling_z_score, 25)
             .mul(-1)
@@ -431,14 +441,16 @@ def _(all_data):
             .alias("signal")
         )
         .with_columns(
-            pl.col("signal")
+            pl
+            .col("signal")
             .shift(1)
             .mul(Cols.LogReturn)
             .over(Cols.Ticker)
             .alias("signal_returns")
         )
         .with_columns(
-            pl.col("signal_returns")
+            pl
+            .col("signal_returns")
             .rolling_mean(250)
             .truediv(pl.col("signal_returns").rolling_std(250))
             .over(Cols.Ticker)
@@ -453,7 +465,7 @@ def _(all_data):
 
 
 @app.cell
-def _(TEMPLATE, res):
+def _(TEMPLATE, res) -> None:
     px.line(
         res,
         x=Cols.Date,

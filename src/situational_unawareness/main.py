@@ -37,7 +37,8 @@ class Ticker:
     def download(self) -> Self:
         data = yf.download(self.name, period="max")
         if data is None:
-            raise ValueError(f"Failed to download data for {self.name}")
+            msg = f"Failed to download data for {self.name}"
+            raise ValueError(msg)
         pl.from_pandas(data, include_index=True).write_parquet(self.raw)
         return self
 
@@ -48,22 +49,22 @@ class Ticker:
         prefix = "('"
         suffix = f"', '{self.name}')"
         return (
-            lf.select(
+            lf
+            .select(
                 pl.col("Date").name.to_lowercase(),
-                pl.all()
+                pl
+                .all()
                 .exclude("Date")
                 .name.replace(suffix, "", literal=True)
                 .name.replace(prefix, "", literal=True)
                 .name.to_lowercase(),
             )
             .with_columns(pl.lit(self.name).alias(Cols.Ticker))
-            .cast(
-                {
-                    Cols.Date: pl.Date,
-                    pl.selectors.float(): pl.Float32,
-                    "volume": pl.UInt64(),
-                }
-            )
+            .cast({
+                Cols.Date: pl.Date,
+                pl.selectors.float(): pl.Float32,
+                "volume": pl.UInt64(),
+            })
         )
 
 

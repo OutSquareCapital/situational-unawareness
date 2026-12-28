@@ -1,12 +1,14 @@
-from collections.abc import Callable
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import polars as pl
-from polars.expr.expr import Expr
-from pyochain import Seq
-from pyochain.abc import PyoSequence
 
 from .main import Cols
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from polars.expr.expr import Expr
+    from pyochain.abc import PyoSequence
 
 WINDOWS = Seq(4, 8, 16, 32, 64, 128, 256)
 
@@ -27,7 +29,8 @@ def to_composite[T](
 
 def get_returns(expr: pl.Expr) -> Expr:
     return (
-        expr.shift(1)
+        expr
+        .shift(1)
         .mul(Cols.LogReturn)
         .over(Cols.Ticker)
         .cast(pl.Float32)
@@ -57,18 +60,24 @@ x = Cols.Close.col().log()  # log price
 
 # 1. DAMPED OSCILLATOR ------------------------------------------------------
 def damped_oscillator_v2(w: int) -> pl.Expr:
-    """Spring on the PRICE.  Equilibrium = moving average, displacement z in
-    std units.  Default: follow the trend (price above equilibrium -> long).
+    """Spring on the PRICE.
+
+    Equilibrium = moving average, displacement z in
+    std units.
+
+    Default: follow the trend (price above equilibrium -> long).
     When the market is calm (low damping noise) AND the spring is stretched
     far (|z| > 1.5), expect the snap-back: buy deep dips, take profit on
-    over-extensions."""
+    over-extensions.
+    """
     eq = x.rolling_mean(w)
     z = (x - eq) / x.rolling_std(w)
     vol = r.rolling_std(w // 4)
     calm = vol < vol.rolling_mean(w)
     trend = (x > eq).cast(pl.Float64)
     return (
-        pl.when(calm & (z < -1.5))
+        pl
+        .when(calm & (z < -1.5))
         .then(1.0)
         .when(calm & (z > 1.5))
         .then(0.0)
