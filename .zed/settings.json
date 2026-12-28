@@ -1,16 +1,24 @@
 {
   "languages": {
     "Python": {
-      "language_servers": ["basedpyright", "ruff", "!pyright", "!ty", "!pylsp", "..."]
-    }
+      "language_servers": [
+        "basedpyright",
+        "ruff",
+        "!pyright",
+        "!ty",
+        "!pylsp",
+        "!zuban",
+        "...",
+      ],
+    },
   },
   "lsp": {
     "basedpyright": {
       "settings": {
         "python": {
-          "pythonPath": ".venv/Scripts/python.exe"
-        }
-      }
-    }
-  }
+          "pythonPath": ".venv/Scripts/python.exe",
+        },
+      },
+    },
+  },
 }

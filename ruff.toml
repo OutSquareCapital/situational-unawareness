@@ -1,0 +1,56 @@
+extend-exclude = ["benchmarks/cli/notebook.py"]
+
+[lint]
+external = ["DOC"]
+ignore = [
+  "assert",
+  "docstring-in-stub",
+  "suspicious-sql-string-construction",
+  "import-outside-top-level",
+  "line-contains-hack",
+  "line-contains-todo",
+  "line-too-long",
+  "magic-value-comparison",
+  "missing-copyright-notice",
+  "missing-todo-author",
+  "missing-todo-link",
+  "missing-trailing-comma",
+  "non-imperative-docstring-summary",
+  "print",
+  "private-member-access",
+  "pytest-raises-too-broad",  # We don't care about pytest raises too broad
+  "relative-imports",
+  "cast-with-unquoted-type",
+  "subclass-builtin",  # We know what we do when subclassing builtins
+  "subprocess-popen-with-shell-equals-true",
+  "subprocess-without-shell-equals-true",
+  "unnecessary-else-after-raise",
+  "unnecessary-else-after-return",
+  "eval",  # We don't care about eval
+  "suspicious-non-cryptographic-random-usage",  # We don't care about cryptographic security
+  "suspicious-pickle-import",  # We don't care about insecure modules
+  "suspicious-pickle-usage",  # We don't care about cryptographic security
+  "suspicious-subprocess-import",
+  "too-many-public-methods",
+  "undefined-name",  # Otherwise Ruff will complain about undefined names since it don't read the builtins extras
+  "unnecessary-list-call-around-sorted",  # Can be a behavioral change who introduce subtle bugs
+  "unnecessary-dunder-call",
+  "unnecessary-map",
+  "lambda-assignment",
+  "pprint",
+  "boolean-positional-value-in-call",
+  "start-process-with-partial-path"
+]
+
+preview = true
+select = ["ALL"]
+
+[lint.flake8-pytest-style]
+parametrize-values-type = "tuple"
+
+[lint.pydocstyle]
+convention = "google"
+
+[format]
+docstring-code-format = true
+preview = true
